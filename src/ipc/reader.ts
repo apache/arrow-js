@@ -426,10 +426,18 @@ abstract class RecordBatchReaderImpl<T extends TypeMap = any> implements RecordB
 
         let currentOffset = 0;
         for (const { offset, length } of header.buffers) {
+            if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) ||
+                offset < 0 || length < 0 || offset > body.byteLength ||
+                length > body.byteLength - offset) {
+                throw new Error('Invalid IPC buffer region: outside the message body');
+            }
             if (length === 0) {
                 decompressedBuffers.push(new Uint8Array(0));
                 newBufferRegions.push(new metadata.BufferRegion(currentOffset, 0));
                 continue;
+            }
+            if (length < COMPRESS_LENGTH_PREFIX) {
+                throw new Error('Invalid IPC compressed buffer: missing uncompressed length');
             }
             const byteBuf = new flatbuffers.ByteBuffer(body.subarray(offset, offset + length));
             const uncompressedLenth = bigIntToNumber(byteBuf.readInt64(0));
