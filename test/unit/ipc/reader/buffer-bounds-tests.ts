@@ -18,8 +18,7 @@
 import * as flatbuffers from 'flatbuffers';
 import { Message } from '../../../../src/fb/message.js';
 import { RecordBatch } from '../../../../src/fb/record-batch.js';
-import { MessageHeader } from 'apache-arrow';
-import { tableFromArrays, tableFromIPC, tableToIPC } from 'apache-arrow';
+import { MessageHeader, tableFromArrays, tableFromIPC, tableToIPC } from 'apache-arrow';
 
 type Field = 'bufferOffset' | 'bufferLength' | 'fieldLength' | 'batchLength';
 
