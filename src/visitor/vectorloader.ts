@@ -183,13 +183,14 @@ export class VectorLoader extends Visitor {
     }
     protected readFixedWidthData<T extends DataType>(type: T, length: number, byteWidth: number, nullCount: number) {
         const data = this.readData(type);
-        // A fully-null field can legitimately omit its values buffer. More
-        // generally, null slots do not require a corresponding value.
-        const values = length - nullCount;
+        // Some IPC producers omit data for an entirely null field. For
+        // partially populated fields, values remain position-addressed, so
+        // the buffer must still cover every declared slot.
+        const requiredLength = nullCount === length ? 0 : length;
         if (!Number.isSafeInteger(length) || length < 0 ||
             !Number.isSafeInteger(nullCount) || nullCount < 0 || nullCount > length ||
             !Number.isFinite(byteWidth) || byteWidth <= 0 ||
-            Math.ceil(values * byteWidth) > data.byteLength) {
+            Math.ceil(requiredLength * byteWidth) > data.byteLength) {
             throw new Error('Invalid IPC field node: data buffer is too short for the declared length');
         }
         return data;
