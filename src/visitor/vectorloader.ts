@@ -64,13 +64,13 @@ export class VectorLoader extends Visitor {
         return makeData({ type, length });
     }
     public visitBool<T extends type.Bool>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, 1 / 8) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, 1 / 8, nullCount) });
     }
     public visitInt<T extends type.Int>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitFloat<T extends type.Float>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitUtf8<T extends type.Utf8>(type: T, { length, nullCount } = this.nextFieldNode()) {
         return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), data: this.readData(type) });
@@ -80,7 +80,7 @@ export class VectorLoader extends Visitor {
     }
     public visitUtf8View<T extends type.Utf8View>(type: T, { length, nullCount } = this.nextFieldNode()) {
         const nullBitmap = this.readNullBitmap(type, nullCount);
-        const views = this.readFixedWidthData(type, length, 16);
+        const views = this.readFixedWidthData(type, length, 16, nullCount);
         const variadicBuffers = this.readVariadicBuffers(this.nextVariadicBufferCount());
         return makeData({
             type,
@@ -99,7 +99,7 @@ export class VectorLoader extends Visitor {
     }
     public visitBinaryView<T extends type.BinaryView>(type: T, { length, nullCount } = this.nextFieldNode()) {
         const nullBitmap = this.readNullBitmap(type, nullCount);
-        const views = this.readFixedWidthData(type, length, 16);
+        const views = this.readFixedWidthData(type, length, 16, nullCount);
         const variadicBuffers = this.readVariadicBuffers(this.nextVariadicBufferCount());
         return makeData({
             type,
@@ -111,19 +111,19 @@ export class VectorLoader extends Visitor {
         });
     }
     public visitFixedSizeBinary<T extends type.FixedSizeBinary>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.byteWidth) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.byteWidth, nullCount) });
     }
     public visitDate<T extends type.Date_>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitTimestamp<T extends type.Timestamp>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitTime<T extends type.Time>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitDecimal<T extends type.Decimal>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.bitWidth / 8) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.bitWidth / 8, nullCount) });
     }
     public visitList<T extends type.List>(type: T, { length, nullCount } = this.nextFieldNode()) {
         return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), 'child': this.visit(type.children[0]) });
@@ -149,15 +149,15 @@ export class VectorLoader extends Visitor {
         return makeData({ type, length, nullCount, typeIds: this.readTypeIds(type), children: this.visitMany(type.children) });
     }
     public visitDictionary<T extends type.Dictionary>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type.indices, length, type.indices.ArrayType.BYTES_PER_ELEMENT), dictionary: this.readDictionary(type) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type.indices, length, type.indices.ArrayType.BYTES_PER_ELEMENT, nullCount), dictionary: this.readDictionary(type) });
     }
     public visitInterval<T extends type.Interval>(type: T, { length, nullCount } = this.nextFieldNode()) {
         const byteWidth = type.unit === IntervalUnit.MONTH_DAY_NANO ? 16
             : type.unit === IntervalUnit.DAY_TIME ? 8 : 4;
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, byteWidth) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, byteWidth, nullCount) });
     }
     public visitDuration<T extends type.Duration>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readFixedWidthData(type, length, type.ArrayType.BYTES_PER_ELEMENT, nullCount) });
     }
     public visitFixedSizeList<T extends type.FixedSizeList>(type: T, { length, nullCount } = this.nextFieldNode()) {
         return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), 'child': this.visit(type.children[0]) });
@@ -181,11 +181,15 @@ export class VectorLoader extends Visitor {
         }
         return this.bytes.subarray(offset, offset + length);
     }
-    protected readFixedWidthData<T extends DataType>(type: T, length: number, byteWidth: number) {
+    protected readFixedWidthData<T extends DataType>(type: T, length: number, byteWidth: number, nullCount: number) {
         const data = this.readData(type);
+        // A fully-null field can legitimately omit its values buffer. More
+        // generally, null slots do not require a corresponding value.
+        const values = length - nullCount;
         if (!Number.isSafeInteger(length) || length < 0 ||
+            !Number.isSafeInteger(nullCount) || nullCount < 0 || nullCount > length ||
             !Number.isFinite(byteWidth) || byteWidth <= 0 ||
-            Math.ceil(length * byteWidth) > data.byteLength) {
+            Math.ceil(values * byteWidth) > data.byteLength) {
             throw new Error('Invalid IPC field node: data buffer is too short for the declared length');
         }
         return data;
@@ -203,6 +207,11 @@ export class VectorLoader extends Visitor {
 
 /** @ignore */
 export class JSONVectorLoader extends VectorLoader {
+    // JSON integration format uses logical value arrays rather than the IPC
+    // binary buffer layout, so binary byte-width checks do not apply.
+    protected readFixedWidthData<T extends DataType>(type: T, _length: number, _byteWidth: number, _nullCount: number) {
+        return this.readData(type);
+    }
     private sources: any[][];
     constructor(sources: any[][], nodes: FieldNode[], buffers: BufferRegion[], dictionaries: Map<number, Vector<any>>, metadataVersion: MetadataVersion, variadicBufferCounts: number[] = []) {
         super(new Uint8Array(0), nodes, buffers, dictionaries, metadataVersion, variadicBufferCounts);
