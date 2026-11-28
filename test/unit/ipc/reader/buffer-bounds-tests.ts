@@ -16,8 +16,9 @@
 // under the License.
 
 import * as flatbuffers from 'flatbuffers';
-import { Message } from 'apache-arrow/fb/message';
-import { RecordBatch } from 'apache-arrow/fb/record-batch';
+import { Message } from '../../../../src/fb/message.js';
+import { RecordBatch } from '../../../../src/fb/record-batch.js';
+import { MessageHeader } from 'apache-arrow';
 import { tableFromArrays, tableFromIPC, tableToIPC } from 'apache-arrow';
 
 type Field = 'bufferOffset' | 'bufferLength' | 'fieldLength' | 'batchLength';
@@ -26,18 +27,42 @@ type Field = 'bufferOffset' | 'bufferLength' | 'fieldLength' | 'batchLength';
 function corruptBatch(changes: Partial<Record<Field, number>>): Uint8Array {
     const bytes = tableToIPC(tableFromArrays({ x: Int32Array.of(10, 20, 30, 40) }), 'stream');
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const batchStart = 8 + view.getInt32(4, true);
-    const metadataStart = batchStart + 8;
-    const metadataLength = view.getInt32(batchStart + 4, true);
-    const message = Message.getRootAsMessage(
-        new flatbuffers.ByteBuffer(bytes.slice(metadataStart, metadataStart + metadataLength))
-    );
+    // The first IPC frame contains the schema. Find the RecordBatch frame
+    // rather than interpreting the schema's bytes as a RecordBatch.
+    let frameOffset = 0;
+    let message: Message | undefined;
+    let metadataStart = 0;
+    while (frameOffset < bytes.byteLength) {
+        const continuation = view.getInt32(frameOffset, true);
+        const prefixLength = continuation === -1 ? 8 : 4;
+        const metadataLength = view.getInt32(frameOffset + prefixLength - 4, true);
+        if (metadataLength <= 0) {
+            break;
+        }
+        metadataStart = frameOffset + prefixLength;
+        message = Message.getRootAsMessage(
+            new flatbuffers.ByteBuffer(bytes.subarray(metadataStart, metadataStart + metadataLength))
+        );
+        if (message.headerType() === MessageHeader.RecordBatch) {
+            break;
+        }
+        frameOffset = metadataStart + metadataLength + Number(message.bodyLength());
+    }
+    if (!message || message.headerType() !== MessageHeader.RecordBatch) {
+        throw new Error('No RecordBatch metadata frame found in test fixture');
+    }
     const batch = message.header(new RecordBatch())!;
+    const dataBuffer = batch.buffers(1)!;
+    const fieldNode = batch.nodes(0)!;
+    const batchLengthOffset = batch.bb!.__offset(batch.bb_pos, 4);
+    if (!batchLengthOffset) {
+        throw new Error('RecordBatch length field is missing from test fixture');
+    }
     const locations = {
-        bufferOffset: metadataStart + batch.buffers(1)!.bb_pos,
-        bufferLength: metadataStart + batch.buffers(1)!.bb_pos + 8,
-        fieldLength: metadataStart + batch.nodes(0)!.bb_pos,
-        batchLength: metadataStart + batch.bb_pos + batch.bb!.__offset(batch.bb_pos, 4),
+        bufferOffset: metadataStart + dataBuffer.bb_pos,
+        bufferLength: metadataStart + dataBuffer.bb_pos + 8,
+        fieldLength: metadataStart + fieldNode.bb_pos,
+        batchLength: metadataStart + batch.bb_pos + batchLengthOffset,
     };
     for (const [field, value] of Object.entries(changes) as [Field, number][]) {
         view.setBigInt64(locations[field], BigInt(value), true);
