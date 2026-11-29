@@ -18,7 +18,7 @@
 import * as flatbuffers from 'flatbuffers';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 import { Footer } from '../../../../src/fb/footer.js';
 import {
     Dictionary, Int32, Table, Utf8, RecordBatchReader,
@@ -62,9 +62,9 @@ describe('IPC file RecordBatch footer entry validation', () => {
     test('asynchronous file reader rejects a RecordBatch block pointing at a DictionaryBatch', async () => {
         // A FileHandle selects AsyncRecordBatchFileReader; an AsyncIterable of
         // file bytes instead selects the synchronous file reader.
-        const directory = await mkdtemp(join(tmpdir(), 'arrow-ipc-invalid-batch-'));
+        const directory = await mkdtemp(path.join(tmpdir(), 'arrow-ipc-invalid-batch-'));
         try {
-            const filePath = join(directory, 'invalid.arrow');
+            const filePath = path.join(directory, 'invalid.arrow');
             await writeFile(filePath, corrupted);
             const handle = await open(filePath, 'r');
             try {
