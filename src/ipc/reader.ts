@@ -670,7 +670,8 @@ class RecordBatchFileReaderImpl<T extends TypeMap = any> extends RecordBatchStre
         if (this._footer && this._recordBatchIndex < this.numRecordBatches) {
             const block = this._footer?.getRecordBatch(this._recordBatchIndex);
             if (block && this._handle.seek(block.offset)) {
-                return this._reader.readMessage(type);
+                // Footer recordBatches entries must reference RecordBatch messages.
+                return this._reader.readMessage(type ?? (MessageHeader.RecordBatch as T));
             }
         }
         return null;
@@ -745,7 +746,8 @@ class AsyncRecordBatchFileReaderImpl<T extends TypeMap = any> extends AsyncRecor
         if (this._footer && this._recordBatchIndex < this.numRecordBatches) {
             const block = this._footer.getRecordBatch(this._recordBatchIndex);
             if (block && await this._handle.seek(block.offset)) {
-                return await this._reader.readMessage(type);
+                // A wrong message type would otherwise leave the batch index unchanged.
+                return await this._reader.readMessage(type ?? (MessageHeader.RecordBatch as T));
             }
         }
         return null;
