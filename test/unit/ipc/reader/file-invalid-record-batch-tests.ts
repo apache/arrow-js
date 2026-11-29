@@ -16,6 +16,9 @@
 // under the License.
 
 import * as flatbuffers from 'flatbuffers';
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Footer } from '../../../../src/fb/footer.js';
 import {
     Dictionary, Int32, Table, Utf8, RecordBatchReader,
@@ -56,16 +59,27 @@ describe('IPC file RecordBatch footer entry validation', () => {
         expect(() => tableFromIPC(corrupted)).toThrow(/Expected RecordBatch Message/);
     });
 
-    test('asynchronous reader rejects a RecordBatch block pointing at a DictionaryBatch', async () => {
-        async function* source() {
-            yield corrupted;
-        }
-        const reader = await RecordBatchReader.from(source());
-        await reader.open();
+    test('asynchronous file reader rejects a RecordBatch block pointing at a DictionaryBatch', async () => {
+        // A FileHandle selects AsyncRecordBatchFileReader; an AsyncIterable of
+        // file bytes instead selects the synchronous file reader.
+        const directory = await mkdtemp(join(tmpdir(), 'arrow-ipc-invalid-batch-'));
         try {
-            await expect(reader.next()).rejects.toThrow(/Expected RecordBatch Message/);
+            const filePath = join(directory, 'invalid.arrow');
+            await writeFile(filePath, corrupted);
+            const handle = await open(filePath, 'r');
+            try {
+                const reader = await RecordBatchReader.from(handle);
+                await reader.open();
+                try {
+                    await expect(reader.next()).rejects.toThrow(/Expected RecordBatch Message/);
+                } finally {
+                    await reader.cancel();
+                }
+            } finally {
+                await handle.close();
+            }
         } finally {
-            await reader.cancel();
+            await rm(directory, { recursive: true, force: true });
         }
     });
 });
