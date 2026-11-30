@@ -18,9 +18,12 @@
 import * as flatbuffers from 'flatbuffers';
 import { Message as FbMessage } from '../../../../src/fb/message.js';
 import { Schema as FbSchema } from '../../../../src/fb/schema.js';
+import { Field as FbField } from '../../../../src/fb/field.js';
+import { Int as FbInt } from '../../../../src/fb/int.js';
+import { Type as FbType } from '../../../../src/fb/type.js';
 import { Endianness } from '../../../../src/fb/endianness.js';
 import {
-    Field, MessageHeader, MetadataVersion,
+    MessageHeader, MetadataVersion,
     tableFromArrays, tableFromIPC, tableToIPC
 } from 'apache-arrow';
 
@@ -32,10 +35,19 @@ function withOppositeSchemaEndianness(stream: Uint8Array) {
     const nativeIsLittle = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
     const opposite = nativeIsLittle ? Endianness.Big : Endianness.Little;
 
-    const table = tableFromIPC(stream);
     const builder = new flatbuffers.Builder(256);
-    const fields = FbSchema.createFieldsVector(builder,
-        table.schema.fields.map(field => Field.encode(builder, field)));
+    // Use a single FlatBuffers builder for the test's known Int32 field.
+    // Encoding the public Field from a pre-built UMD bundle here mixes
+    // generated classes across bundles and fails before decoding.
+    const fieldName = builder.createString('x');
+    const intType = FbInt.createInt(builder, 32, true);
+    FbField.startField(builder);
+    FbField.addName(builder, fieldName);
+    FbField.addNullable(builder, true);
+    FbField.addTypeType(builder, FbType.Int);
+    FbField.addType(builder, intType);
+    const field = FbField.endField(builder);
+    const fields = FbSchema.createFieldsVector(builder, [field]);
 
     FbSchema.startSchema(builder);
     FbSchema.addFields(builder, fields);
