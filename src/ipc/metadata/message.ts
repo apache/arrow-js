@@ -349,6 +349,11 @@ declare module './message' {
 
 /** @ignore */
 function decodeSchema(_schema: _Schema, dictionaries: Map<number, DataType> = new Map(), version = MetadataVersion.V5) {
+    const endianness = _schema.endianness();
+    const nativeEndianness = platformIsLittleEndian ? _Endianness.Little : _Endianness.Big;
+    if (endianness !== nativeEndianness) {
+        throw new Error(`Unsupported IPC schema endianness: ${_Endianness[endianness]} data on a ${_Endianness[nativeEndianness]}-endian platform`);
+    }
     const fields = decodeSchemaFields(_schema, dictionaries);
     return new Schema(fields, decodeCustomMetadata(_schema), dictionaries, version);
 }
