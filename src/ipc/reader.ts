@@ -625,8 +625,14 @@ class RecordBatchFileReaderImpl<T extends TypeMap = any> extends RecordBatchStre
     public open(options?: OpenOptions) {
         if (!this.closed && !this._footer) {
             this.schema = (this._footer = this._readFooter()).schema;
-            for (const block of this._footer.dictionaryBatches()) {
-                block && this._readDictionaryBatch(this._dictionaryIndex++);
+            const initialDictionaryIds = new Set<number>();
+            try {
+                for (const block of this._footer.dictionaryBatches()) {
+                    block && this._readDictionaryBatch(this._dictionaryIndex++, initialDictionaryIds);
+                }
+            } catch (error) {
+                this.cancel();
+                throw error;
             }
         }
         return super.open(options);
@@ -646,12 +652,13 @@ class RecordBatchFileReaderImpl<T extends TypeMap = any> extends RecordBatchStre
         }
         return null;
     }
-    protected _readDictionaryBatch(index: number) {
+    protected _readDictionaryBatch(index: number, initialDictionaryIds: Set<number>) {
         const block = this._footer?.getDictionaryBatch(index);
         if (block && this._handle.seek(block.offset)) {
             const message = this._reader.readMessage(MessageHeader.DictionaryBatch);
             if (message?.isDictionaryBatch()) {
                 const header = message.header();
+                registerFileDictionary(header, initialDictionaryIds);
                 const buffer = this._reader.readMessageBody(message.bodyLength);
                 const vector = this._loadDictionaryBatch(header, buffer);
                 this.dictionaries.set(header.id, vector);
@@ -699,8 +706,14 @@ class AsyncRecordBatchFileReaderImpl<T extends TypeMap = any> extends AsyncRecor
     public async open(options?: OpenOptions) {
         if (!this.closed && !this._footer) {
             this.schema = (this._footer = await this._readFooter()).schema;
-            for (const block of this._footer.dictionaryBatches()) {
-                block && await this._readDictionaryBatch(this._dictionaryIndex++);
+            const initialDictionaryIds = new Set<number>();
+            try {
+                for (const block of this._footer.dictionaryBatches()) {
+                    block && await this._readDictionaryBatch(this._dictionaryIndex++, initialDictionaryIds);
+                }
+            } catch (error) {
+                await this.cancel();
+                throw error;
             }
         }
         return await super.open(options);
@@ -720,12 +733,13 @@ class AsyncRecordBatchFileReaderImpl<T extends TypeMap = any> extends AsyncRecor
         }
         return null;
     }
-    protected async _readDictionaryBatch(index: number) {
+    protected async _readDictionaryBatch(index: number, initialDictionaryIds: Set<number>) {
         const block = this._footer?.getDictionaryBatch(index);
         if (block && (await this._handle.seek(block.offset))) {
             const message = await this._reader.readMessage(MessageHeader.DictionaryBatch);
             if (message?.isDictionaryBatch()) {
                 const header = message.header();
+                registerFileDictionary(header, initialDictionaryIds);
                 const buffer = await this._reader.readMessageBody(message.bodyLength);
                 const vector = this._loadDictionaryBatch(header, buffer);
                 this.dictionaries.set(header.id, vector);
@@ -767,6 +781,15 @@ class RecordBatchJSONReaderImpl<T extends TypeMap = any> extends RecordBatchStre
 // a bit of branching in the static methods that can lead to the same routines
 // being executed, so we've broken those out here for readability.
 //
+
+/** @ignore */
+function registerFileDictionary(header: metadata.DictionaryBatch, initialDictionaryIds: Set<number>) {
+    if (header.isDelta) { return; }
+    if (initialDictionaryIds.has(header.id)) {
+        throw new Error(`Unsupported replacement dictionary in IPC file for id ${header.id}`);
+    }
+    initialDictionaryIds.add(header.id);
+}
 
 /** @ignore */
 function shouldAutoDestroy(self: { autoDestroy: boolean }, options?: OpenOptions) {
