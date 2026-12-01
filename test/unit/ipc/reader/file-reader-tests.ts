@@ -24,9 +24,60 @@ import {
 
 import {
     AsyncRecordBatchFileReader,
+    Dictionary,
+    Int32,
+    RecordBatch,
     RecordBatchFileReader,
-    RecordBatchReader
+    RecordBatchFileWriter,
+    RecordBatchReader,
+    Table,
+    Utf8,
+    vectorFromArray
 } from 'apache-arrow';
+
+describe('file with a replacement dictionary', () => {
+    class ReplacementDictionaryWriter extends RecordBatchFileWriter {
+        protected override _writeDictionaries(batch: RecordBatch) {
+            // Emit a full dictionary in each batch, even for a previously written ID.
+            this._seenDictionaries.clear();
+            return super._writeDictionaries(batch);
+        }
+    }
+
+    const type = new Dictionary(new Utf8(), new Int32(), 7);
+    const values = vectorFromArray(['first'], type).concat(vectorFromArray(['second'], type));
+    const io = new class extends ArrowIOTestHelper {
+        protected writer(table: Table) { return new ReplacementDictionaryWriter().writeAll(table); }
+    }(new Table({ values }));
+
+    test('rejects the file when opened from bytes', io.buffer((bytes) => {
+        const reader = RecordBatchReader.from(bytes);
+        expect(() => reader.open()).toThrow(/replacement dictionar.*7/i);
+        expect(reader.closed).toBe(true);
+    }));
+
+    test('rejects the file when opened from a file handle', io.fsFileHandle(async (handle) => {
+        const reader = await RecordBatchReader.from(handle);
+        try {
+            await expect(reader.open()).rejects.toThrow(/replacement dictionar.*7/i);
+            expect(reader.closed).toBe(true);
+        } finally {
+            await reader.cancel();
+        }
+    }));
+});
+
+test('reads each file dictionary even if the reader already has values for that ID', () => {
+    const strings = new Utf8();
+    const left = vectorFromArray(['left'], new Dictionary(strings, new Int32(), 7));
+    const right = vectorFromArray(['right'], new Dictionary(strings, new Int32(), 8));
+    const bytes = RecordBatchFileWriter.writeAll(new Table({ left, right })).toUint8Array(true);
+    const reader = RecordBatchReader.from(bytes);
+    reader.dictionaries.set(7, vectorFromArray(['stale'], strings));
+    const [batch] = reader;
+    expect(batch.getChild('left')!.get(0)).toBe('left');
+    expect(batch.getChild('right')!.get(0)).toBe('right');
+});
 
 for (const table of generateRandomTables([10, 20, 30])) {
 
