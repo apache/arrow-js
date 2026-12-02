@@ -378,6 +378,13 @@ abstract class RecordBatchReaderImpl<T extends TypeMap = any> implements RecordB
             children = this._loadVectors(header, body, this.schema.fields);
         }
 
+        for (const [index, child] of children.entries()) {
+            if (child.length !== header.length) {
+                const name = this.schema.fields[index]?.name ?? `#${index}`;
+                throw new Error(`Column '${name}' has length ${child.length} but the record batch declares ${header.length} rows`);
+            }
+        }
+
         const data = makeData({ type: new Struct(this.schema.fields), length: header.length, children });
         return new RecordBatch(this.schema, data, messageMetadata);
     }
