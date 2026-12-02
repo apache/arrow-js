@@ -53,6 +53,10 @@ import * as flatbuffers from 'flatbuffers';
 import type { DuplexOptions, Duplex } from 'node:stream';
 import { COMPRESS_LENGTH_PREFIX, LENGTH_NO_COMPRESSED_DATA } from './compression/constants.js';
 
+/** @ignore */
+const invalidStreamMessageType = (type: MessageHeader) =>
+    `Expected Schema, DictionaryBatch or RecordBatch message in stream, but was ${MessageHeader[type] ?? type}.`;
+
 /** @ignore */ export type FromArg0 = ArrowJSONLike;
 /** @ignore */ export type FromArg1 = PromiseLike<ArrowJSONLike>;
 /** @ignore */ export type FromArg2 = Iterable<ArrayBufferViewInput> | ArrayBufferViewInput;
@@ -520,6 +524,8 @@ class RecordBatchStreamReaderImpl<T extends TypeMap = any> extends RecordBatchRe
                 const buffer = reader.readMessageBody(message.bodyLength);
                 const vector = this._loadDictionaryBatch(header, buffer);
                 this.dictionaries.set(header.id, vector);
+            } else {
+                throw new Error(invalidStreamMessageType(message.headerType));
             }
         }
         if (this.schema && this._recordBatchIndex === 0) {
@@ -595,6 +601,8 @@ class AsyncRecordBatchStreamReaderImpl<T extends TypeMap = any> extends RecordBa
                 const buffer = await reader.readMessageBody(message.bodyLength);
                 const vector = this._loadDictionaryBatch(header, buffer);
                 this.dictionaries.set(header.id, vector);
+            } else {
+                throw new Error(invalidStreamMessageType(message.headerType));
             }
         }
         if (this.schema && this._recordBatchIndex === 0) {
