@@ -73,10 +73,18 @@ export class VectorLoader extends Visitor {
         return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readData(type) });
     }
     public visitUtf8<T extends type.Utf8>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), data: this.readData(type) });
+        const nullBitmap = this.readNullBitmap(type, nullCount);
+        const valueOffsets = this.readOffsets(type);
+        const data = this.readData(type);
+        checkValueOffsets(type, valueOffsets, data, length);
+        return makeData({ type, length, nullCount, nullBitmap, valueOffsets, data });
     }
     public visitLargeUtf8<T extends type.LargeUtf8>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), data: this.readData(type) });
+        const nullBitmap = this.readNullBitmap(type, nullCount);
+        const valueOffsets = this.readOffsets(type);
+        const data = this.readData(type);
+        checkValueOffsets(type, valueOffsets, data, length);
+        return makeData({ type, length, nullCount, nullBitmap, valueOffsets, data });
     }
     public visitUtf8View<T extends type.Utf8View>(type: T, { length, nullCount } = this.nextFieldNode()) {
         const nullBitmap = this.readNullBitmap(type, nullCount);
@@ -92,10 +100,18 @@ export class VectorLoader extends Visitor {
         });
     }
     public visitBinary<T extends type.Binary>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), data: this.readData(type) });
+        const nullBitmap = this.readNullBitmap(type, nullCount);
+        const valueOffsets = this.readOffsets(type);
+        const data = this.readData(type);
+        checkValueOffsets(type, valueOffsets, data, length);
+        return makeData({ type, length, nullCount, nullBitmap, valueOffsets, data });
     }
     public visitLargeBinary<T extends type.LargeBinary>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), valueOffsets: this.readOffsets(type), data: this.readData(type) });
+        const nullBitmap = this.readNullBitmap(type, nullCount);
+        const valueOffsets = this.readOffsets(type);
+        const data = this.readData(type);
+        checkValueOffsets(type, valueOffsets, data, length);
+        return makeData({ type, length, nullCount, nullBitmap, valueOffsets, data });
     }
     public visitBinaryView<T extends type.BinaryView>(type: T, { length, nullCount } = this.nextFieldNode()) {
         const nullBitmap = this.readNullBitmap(type, nullCount);
@@ -338,5 +354,33 @@ export class CompressedVectorLoader extends VectorLoader {
     }
     protected readData<T extends DataType>(_type: T, _buffer = this.nextBufferRange()) {
         return this.bodyChunks[this.buffersIndex];
+    }
+}
+
+/** @ignore */
+function checkValueOffsets<T extends type.Utf8 | type.LargeUtf8 | type.Binary | type.LargeBinary>(type: T, valueOffsets: Uint8Array, data: Uint8Array, length: number) {
+    const width = type.OffsetArrayType.BYTES_PER_ELEMENT;
+    const count = Math.trunc(valueOffsets.byteLength / width);
+    if (count < length + 1) {
+        if (length === 0 && count === 0) { return; }
+        throw new Error(`Invalid value offsets for a column of type ${type}: the buffer holds ${count} offsets but ${length + 1} are needed`);
+    }
+    const view = new DataView(valueOffsets.buffer, valueOffsets.byteOffset, count * width);
+    const offsetAt = width === 8
+        ? (index: number) => view.getBigInt64(index * 8, true)
+        : (index: number) => BigInt(view.getInt32(index * 4, true));
+    let previous = offsetAt(0);
+    if (previous < 0n) {
+        throw new Error(`Invalid value offsets for a column of type ${type}: the first offset is ${previous}, below zero`);
+    }
+    for (let index = 1; index <= length; ++index) {
+        const offset = offsetAt(index);
+        if (offset < previous) {
+            throw new Error(`Invalid value offsets for a column of type ${type}: offset ${index} is ${offset}, below offset ${index - 1} which is ${previous}`);
+        }
+        previous = offset;
+    }
+    if (previous > BigInt(data.byteLength)) {
+        throw new Error(`Invalid value offsets for a column of type ${type}: the last offset is ${previous}, past the ${data.byteLength}-byte data buffer`);
     }
 }
