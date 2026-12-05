@@ -28,6 +28,7 @@ import { MetadataVersion } from '../../enum.js';
 import { toUint8Array } from '../../util/buffer.js';
 import { ArrayBufferViewInput } from '../../util/buffer.js';
 import { bigIntToNumber } from '../../util/bigint.js';
+import { validateFlatBufferVector } from './message.js';
 
 /** @ignore */
 class Footer_ {
@@ -36,7 +37,13 @@ class Footer_ {
     public static decode(buf: ArrayBufferViewInput) {
         buf = new ByteBuffer(toUint8Array(buf));
         const footer = _Footer.getRootAsFooter(buf);
-        const schema = Schema.decode(footer.schema()!, new Map(), footer.version());
+        const _schema = footer.schema();
+        if (!_schema) {
+            throw new Error('Invalid IPC metadata: Footer is missing schema');
+        }
+        const schema = Schema.decode(_schema, new Map(), footer.version());
+        validateFlatBufferVector(footer, 8, 24, 'Footer.dictionaries');
+        validateFlatBufferVector(footer, 10, 24, 'Footer.recordBatches');
         return new OffHeapFooter(schema, footer) as Footer_;
     }
 
