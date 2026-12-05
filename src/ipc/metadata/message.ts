@@ -366,8 +366,58 @@ function decodeRecordBatch(batch: _RecordBatch, version = MetadataVersion.V5) {
 }
 
 /** @ignore */
+export function validateFlatBufferVector(
+    table: { bb: ByteBuffer | null; bb_pos: number },
+    vtableOffset: number,
+    elementSize: number,
+    name: string
+): number {
+    const bb = table.bb;
+    if (!bb) {
+        return 0;
+    }
+    const capacity = bb.capacity();
+    if (table.bb_pos < 0 || table.bb_pos + 4 > capacity) {
+        throw new Error(`Invalid IPC metadata: ${name} table offset ${table.bb_pos} is out of bounds (buffer size ${capacity})`);
+    }
+    const vtable = table.bb_pos - bb.readInt32(table.bb_pos);
+    if (vtable < 0 || vtable + 2 > capacity) {
+        throw new Error(`Invalid IPC metadata: ${name} vtable offset ${vtable} is out of bounds (buffer size ${capacity})`);
+    }
+    const vtableLength = bb.readUint16(vtable);
+    if (vtable + vtableLength > capacity) {
+        throw new Error(`Invalid IPC metadata: ${name} vtable length ${vtableLength} exceeds buffer size ${capacity}`);
+    }
+    if (vtableOffset + 2 > vtableLength) {
+        return 0;
+    }
+    const fieldOffset = bb.readUint16(vtable + vtableOffset);
+    if (fieldOffset === 0) {
+        return 0;
+    }
+    const vectorFieldPos = table.bb_pos + fieldOffset;
+    if (vectorFieldPos < 0 || vectorFieldPos + 4 > capacity) {
+        throw new Error(`Invalid IPC metadata: ${name} field offset ${vectorFieldPos} is out of bounds (buffer size ${capacity})`);
+    }
+    const vectorLenPos = vectorFieldPos + bb.readInt32(vectorFieldPos);
+    if (vectorLenPos < 0 || vectorLenPos + 4 > capacity) {
+        throw new Error(`Invalid IPC metadata: ${name} vector offset ${vectorLenPos} is out of bounds (buffer size ${capacity})`);
+    }
+    const length = bb.readInt32(vectorLenPos);
+    const dataStart = vectorLenPos + 4;
+    if (length < 0 || length * elementSize > capacity - dataStart) {
+        throw new Error(`Invalid IPC metadata: ${name} vector length ${length} exceeds buffer size ${capacity}`);
+    }
+    return length;
+}
+
+/** @ignore */
 function decodeDictionaryBatch(batch: _DictionaryBatch, version = MetadataVersion.V5) {
-    return new DictionaryBatch(RecordBatch.decode(batch.data()!, version), batch.id(), batch.isDelta());
+    const data = batch.data();
+    if (!data) {
+        throw new Error('Invalid IPC metadata: DictionaryBatch is missing data');
+    }
+    return new DictionaryBatch(RecordBatch.decode(data, version), batch.id(), batch.isDelta());
 }
 
 /** @ignore */
@@ -383,7 +433,8 @@ function decodeFieldNode(f: _FieldNode) {
 /** @ignore */
 function decodeFieldNodes(batch: _RecordBatch) {
     const nodes = [] as FieldNode[];
-    for (let f, i = -1, j = -1, n = batch.nodesLength(); ++i < n;) {
+    const n = validateFlatBufferVector(batch, 6, 16, 'RecordBatch.nodes');
+    for (let f, i = -1, j = -1; ++i < n;) {
         if (f = batch.nodes(i)) {
             nodes[++j] = FieldNode.decode(f);
         }
@@ -394,7 +445,9 @@ function decodeFieldNodes(batch: _RecordBatch) {
 /** @ignore */
 function decodeBuffers(batch: _RecordBatch, version: MetadataVersion) {
     const bufferRegions = [] as BufferRegion[];
-    for (let b, i = -1, j = -1, n = batch.buffersLength(); ++i < n;) {
+    const elementSize = version < MetadataVersion.V4 ? 24 : 16;
+    const n = validateFlatBufferVector(batch, 8, elementSize, 'RecordBatch.buffers');
+    for (let b, i = -1, j = -1; ++i < n;) {
         if (b = batch.buffers(i)) {
             // If this Arrow buffer was written before version 4,
             // advance the buffer's bb_pos 8 bytes to skip past
@@ -411,7 +464,7 @@ function decodeBuffers(batch: _RecordBatch, version: MetadataVersion) {
 /** @ignore */
 function decodeVariadicBufferCounts(batch: _RecordBatch) {
     const counts = [] as number[];
-    const length = Math.trunc(batch.variadicBufferCountsLength());
+    const length = validateFlatBufferVector(batch, 12, 8, 'RecordBatch.variadicBufferCounts');
     for (let i = 0; i < length; ++i) {
         counts.push(bigIntToNumber(batch.variadicBufferCounts(i)!));
     }
@@ -421,7 +474,8 @@ function decodeVariadicBufferCounts(batch: _RecordBatch) {
 /** @ignore */
 function decodeSchemaFields(schema: _Schema, dictionaries?: Map<number, DataType>) {
     const fields = [] as Field[];
-    for (let f, i = -1, j = -1, n = schema.fieldsLength(); ++i < n;) {
+    const n = validateFlatBufferVector(schema, 6, 4, 'Schema.fields');
+    for (let f, i = -1, j = -1; ++i < n;) {
         if (f = schema.fields(i)) {
             fields[++j] = Field.decode(f, dictionaries);
         }
@@ -432,7 +486,8 @@ function decodeSchemaFields(schema: _Schema, dictionaries?: Map<number, DataType
 /** @ignore */
 function decodeFieldChildren(field: _Field, dictionaries?: Map<number, DataType>): Field[] {
     const children = [] as Field[];
-    for (let f, i = -1, j = -1, n = field.childrenLength(); ++i < n;) {
+    const n = validateFlatBufferVector(field, 14, 4, 'Field.children');
+    for (let f, i = -1, j = -1; ++i < n;) {
         if (f = field.children(i)) {
             children[++j] = Field.decode(f, dictionaries);
         }
@@ -480,7 +535,9 @@ function decodeField(f: _Field, dictionaries?: Map<number, DataType>) {
 function decodeCustomMetadata(parent?: _Schema | _Field | null) {
     const data = new Map<string, string>();
     if (parent) {
-        for (let entry, key, i = -1, n = Math.trunc(parent.customMetadataLength()); ++i < n;) {
+        const vtableOffset = parent instanceof _Schema ? 8 : 16;
+        const n = validateFlatBufferVector(parent, vtableOffset, 4, 'customMetadata');
+        for (let entry, key, i = -1; ++i < n;) {
             if ((entry = parent.customMetadata(i)) && (key = entry.key()) != null) {
                 data.set(key, entry.value()!);
             }
@@ -492,7 +549,8 @@ function decodeCustomMetadata(parent?: _Schema | _Field | null) {
 /** @ignore */
 function decodeMessageCustomMetadata(message: _Message) {
     const data = new Map<string, string>();
-    for (let entry, key, i = -1, n = Math.trunc(message.customMetadataLength()); ++i < n;) {
+    const n = validateFlatBufferVector(message, 12, 4, 'Message.customMetadata');
+    for (let entry, key, i = -1; ++i < n;) {
         if ((entry = message.customMetadata(i)) && (key = entry.key()) != null) {
             data.set(key, entry.value()!);
         }
@@ -560,6 +618,7 @@ function decodeFieldType(f: _Field, children?: Field[]): DataType<any> {
         }
         case Type['Union']: {
             const t = f.type(new _Union())!;
+            validateFlatBufferVector(t, 6, 4, 'Union.typeIds');
             return new Union(t.mode(), t.typeIdsArray() || [], children || []);
         }
         case Type['FixedSizeBinary']: {
