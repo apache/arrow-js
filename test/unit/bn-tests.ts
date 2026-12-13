@@ -84,6 +84,28 @@ describe(`BN`, () => {
         expect(d4.toString()).toBe('111860543658909349380118287427608635251');
     });
 
+    test(`JSON.stringify writes each number as one JSON string`, () => {
+        const i = new BN(new Int32Array([0xFFFFFFFE, 0xFFFFFFFF, 0xFFFFFFFF]), true);
+        expect(JSON.stringify(i)).toBe('"-2"');
+
+        const u = new BN(new Uint32Array([0xFFFFFFFF, 0xFFFFFFFF]), false);
+        expect(JSON.stringify(u)).toBe('"18446744073709551615"');
+
+        const d = new BN(new Uint32Array([0x9D91E773, 0x4BB90CED, 0xAB2354CC, 0x54278E9B]));
+        expect(JSON.stringify({ d })).toBe('{"d":"111860543658909349380118287427608635251"}');
+    });
+
+    test(`JSON.stringify of a Decimal value round-trips through JSON.parse`, () => {
+        // -1225 in two's complement, as little-endian 32-bit words.
+        const data = new Uint32Array([0xFFFFFB37, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF]);
+        const vector = Arrow.makeVector(Arrow.makeData({ type: new Arrow.Decimal(0, 18, 128), length: 1, data }));
+        const value = vector.get(0)!;
+        const json = JSON.stringify(value);
+        expect(json).toBe('"-1225"');
+        expect(JSON.parse(json)).toBe(String(value));
+        expect(JSON.stringify({ value })).toBe('{"value":"-1225"}');
+    });
+
     test(`valueOf for decimal numbers`, () => {
         const n1 = new BN(new Uint32Array([0x00000001, 0x00000000, 0x00000000, 0x00000000]), false);
         expect(n1.valueOf()).toBe(1);
