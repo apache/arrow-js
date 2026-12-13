@@ -64,6 +64,26 @@ describe(`BN`, () => {
         expect(u4.toString()).toBe('4294967295');
     });
 
+    test(`toString for numbers wider than 128 bits`, () => {
+        // The value as little-endian 32-bit words, two's complement for negatives.
+        const toWords = (n: bigint, words: number) => {
+            const bits = BigInt.asUintN(32 * words, n);
+            return new Uint32Array(Array.from({ length: words }, (_, i) => Number((bits >> BigInt(32 * i)) & 0xFFFFFFFFn)));
+        };
+        const values = [1225n, -1225n, 2n ** 200n + 7n, -(2n ** 200n + 7n), 2n ** 255n - 1n, -(2n ** 255n)];
+        for (const n of values) {
+            expect(new BN(toWords(n, 8), true).toString()).toBe(`${n}`);
+            expect(new BN(toWords(n, 6), true).toString()).toBe(`${BigInt.asIntN(192, n)}`);
+        }
+        expect(new BN(toWords(2n ** 256n - 1n, 8), false).toString()).toBe(`${2n ** 256n - 1n}`);
+
+        for (const n of values) {
+            const data = toWords(n, 8);
+            const vector = Arrow.makeVector(Arrow.makeData({ type: new Arrow.Decimal(0, 76, 256), length: 1, data }));
+            expect(String(vector.get(0))).toBe(`${n}`);
+        }
+    });
+
     test(`toString for decimals`, () => {
         const toDecimal = (val: Uint32Array) => {
             const builder = Arrow.makeBuilder({
