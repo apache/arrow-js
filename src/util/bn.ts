@@ -164,7 +164,7 @@ function unsignedBigNumToString<T extends BN<BigNumArray>>(a: T) {
         base32[i] = base64[1] = base64[0] / 10;
         base64[0] = base64[0] - base64[1] * 10;
         digits = `${base64[0]}${digits}`;
-    } while (checks[0] || checks[1] || checks[2] || checks[3]);
+    } while (checks.some((word) => word !== 0));
     return digits ?? `0`;
 }
 
