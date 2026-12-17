@@ -22,7 +22,16 @@ import {
     validateRecordBatchReader
 } from '../validate.js';
 
-import { RecordBatchReader } from 'apache-arrow';
+import {
+    Dictionary,
+    Int32,
+    RecordBatchReader,
+    Table,
+    Utf8,
+    tableFromIPC,
+    tableToIPC,
+    vectorFromArray
+} from 'apache-arrow';
 
 for (const table of generateRandomTables([10, 20, 30])) {
 
@@ -59,3 +68,30 @@ for (const table of generateRandomTables([10, 20, 30])) {
         });
     });
 }
+
+describe('RecordBatchStreamReader duplicate Schema message', () => {
+    const createStreamWithMidStreamSchema = () => {
+        const dict = vectorFromArray(['a', 'b', 'a'], new Dictionary(new Utf8(), new Int32()));
+        const table = new Table({ dict });
+        const bytes = tableToIPC(table, 'stream');
+        // Strip the 8-byte EOS marker so the second Schema appears inside the same stream.
+        const withoutEOS = bytes.subarray(0, -8);
+        const combined = new Uint8Array(withoutEOS.length + bytes.length);
+        combined.set(withoutEOS, 0);
+        combined.set(bytes, withoutEOS.length);
+        return combined;
+    };
+
+    test('sync reader throws on unexpected Schema message mid-stream', () => {
+        const combined = createStreamWithMidStreamSchema();
+        expect(() => tableFromIPC(combined)).toThrow('Unexpected Schema message in IPC stream');
+    });
+
+    test('async reader throws on unexpected Schema message mid-stream', async () => {
+        const combined = createStreamWithMidStreamSchema();
+        async function* chunks() {
+            yield combined;
+        }
+        await expect(tableFromIPC(chunks())).rejects.toThrow('Unexpected Schema message in IPC stream');
+    });
+});
