@@ -109,4 +109,23 @@ describe(`BN`, () => {
         expect(bigNumToNumber(n1, 25)).toBeCloseTo(0.0000018446744082299486);
         /* eslint-enable no-loss-of-precision */
     });
+
+    test(`toJSON does not wrap value in extra quotes`, () => {
+        const s = new BN(new Int32Array([5, 33]), true);
+        expect(s.toJSON()).toBe('141733920773');
+        const serializedSigned = JSON.stringify(s);
+        expect(serializedSigned).toBe('"141733920773"');
+        expect(JSON.parse(serializedSigned)).toBe('141733920773');
+
+        const builder = Arrow.makeBuilder({
+            type: new Arrow.Decimal(128, 0),
+            nullValues: []
+        });
+        builder.append(new Uint32Array([1225, 0, 0, 0]));
+        const dec = <Arrow.Type.Decimal><any>builder.finish().toVector().get(0);
+        expect(dec.toJSON()).toBe('1225');
+        const serializedDec = JSON.stringify({ dec });
+        expect(serializedDec).toBe('{"dec":"1225"}');
+        expect(JSON.parse(serializedDec).dec).toBe('1225');
+    });
 });
