@@ -156,6 +156,7 @@ function unsignedBigNumToString<T extends BN<BigNumArray>>(a: T) {
     const checks = new Uint32Array((base32 = new Uint16Array(base32).reverse()).buffer);
     let i = -1;
     const n = base32.length - 1;
+    let nonZero = false;
     do {
         for (base64[0] = base32[i = 0]; i < n;) {
             base32[i++] = base64[1] = base64[0] / 10;
@@ -164,7 +165,14 @@ function unsignedBigNumToString<T extends BN<BigNumArray>>(a: T) {
         base32[i] = base64[1] = base64[0] / 10;
         base64[0] = base64[0] - base64[1] * 10;
         digits = `${base64[0]}${digits}`;
-    } while (checks[0] || checks[1] || checks[2] || checks[3]);
+        nonZero = false;
+        for (const word of checks) {
+            if (word) {
+                nonZero = true;
+                break;
+            }
+        }
+    } while (nonZero);
     return digits ?? `0`;
 }
 

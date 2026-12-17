@@ -82,6 +82,29 @@ describe(`BN`, () => {
 
         const d4 = toDecimal(new Uint32Array([0x9D91E773, 0x4BB90CED, 0xAB2354CC, 0x54278E9B]));
         expect(d4.toString()).toBe('111860543658909349380118287427608635251');
+
+        const toDecimal256 = (val: Uint32Array) => {
+            const builder = Arrow.makeBuilder({
+                type: new Arrow.Decimal(256, 0, 256),
+                nullValues: []
+            });
+            builder.append(val);
+            return <Arrow.Type.Decimal><any>builder.finish().toVector().get(0);
+        };
+
+        const d256Pos = toDecimal256(new Uint32Array([1225, 0, 0, 0, 0, 0, 0, 0]));
+        expect(String(d256Pos)).toBe('1225');
+        expect(d256Pos.toString()).toBe('1225');
+
+        const d256Neg = toDecimal256(new Uint32Array([
+            0xFFFFFB37, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+            0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF
+        ]));
+        expect(String(d256Neg)).toBe('-1225');
+        expect(d256Neg.toString()).toBe('-1225');
+
+        const d256Zero = toDecimal256(new Uint32Array(8));
+        expect(d256Zero.toString()).toBe('0');
     });
 
     test(`valueOf for decimal numbers`, () => {
