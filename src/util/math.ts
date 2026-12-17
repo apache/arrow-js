@@ -45,9 +45,9 @@ export function uint16ToFloat64(h: number) {
  */
 export function float64ToUint16(d: number) {
 
-    if (d !== d) { return 0x7E00; } // NaN
-
     f64[0] = d;
+
+    if (Number.isNaN(f64[0])) { return 0x7E00; }
 
     // Magic numbers:
     // 0x80000000 = 10000000 00000000 00000000 00000000 -- masks the 32nd bit
@@ -58,48 +58,26 @@ export function float64ToUint16(d: number) {
     let expo = (u32[1] & 0x7FF00000), sigf = 0x0000;
 
     if (expo >= 0x40F00000) {
-        //
-        // If exponent overflowed, the float16 is either NaN or Infinity.
-        // Rules to propagate the sign bit: mantissa > 0 ? NaN : +/-Infinity
-        //
-        // Magic numbers:
-        // 0x40F00000 = 01000000 11110000 00000000 00000000 -- 6-bit exponent overflow
-        // 0x7C000000 = 01111100 00000000 00000000 00000000 -- masks the 27th-31st bits
-        //
-        // returns:
-        // qNaN, aka 32256 decimal, 0x7E00 hex, or 01111110 00000000 binary
-        // sNaN, aka 32000 decimal, 0x7D00 hex, or 01111101 00000000 binary
-        // +inf, aka 31744 decimal, 0x7C00 hex, or 01111100 00000000 binary
-        // -inf, aka 64512 decimal, 0xFC00 hex, or 11111100 00000000 binary
-        //
-        // If mantissa is greater than 23 bits, set to +Infinity like numpy
-        if (u32[0] > 0) {
-            expo = 0x7C00;
-        } else {
-            expo = (expo & 0x7C000000) >> 16;
-            sigf = (u32[1] & 0x000FFFFF) >> 10;
-        }
+        // The magnitude is at least 2 ** 16, which is too large for a float16: +/-Infinity
+        return sign | 0x7C00;
     } else if (expo <= 0x3F000000) {
-        //
-        // If exponent underflowed, the float is either signed zero or subnormal.
-        //
-        // Magic numbers:
-        // 0x3F000000 = 00111111 00000000 00000000 00000000 -- 6-bit exponent underflow
-        //
-        sigf = 0x100000 + (u32[1] & 0x000FFFFF);
-        sigf = 0x100000 + (sigf << ((expo >> 20) - 998)) >> 21;
+        // The magnitude is below 2 ** -14, so the result is a subnormal or a signed zero.
+        // Subnormals are multiples of 2 ** -24.
+        sigf = roundHalfToEven(Math.abs(f64[0]) * (2 ** 24));
         expo = 0;
     } else {
-        //
-        // No overflow or underflow, rebase the exponent and round the mantissa
-        // Magic numbers:
-        // 0x200 = 00000010 00000000 -- masks off the 10th bit
-        //
-
-        // Ensure the first mantissa bit (the 10th one) is 1 and round
+        // Rebase the exponent and round the 52-bit mantissa to 10 bits
         expo = (expo - 0x3F000000) >> 10;
-        sigf = ((u32[1] & 0x000FFFFF) + 0x200) >> 10;
+        sigf = roundHalfToEven(((u32[1] & 0x000FFFFF) + u32[0] / (2 ** 32)) / 1024);
     }
 
-    return sign | expo | sigf & 0xFFFF;
+    // Add instead of OR, so a mantissa that rounds up to 0x400 carries into the exponent
+    return sign | (expo + sigf);
+}
+
+/** @ignore */
+function roundHalfToEven(x: number) {
+    const floor = Math.floor(x);
+    const rest = x - floor;
+    return rest > 0.5 || (rest === 0.5 && floor % 2 === 1) ? floor + 1 : floor;
 }
