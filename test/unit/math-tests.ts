@@ -44,4 +44,34 @@ describe('Float16', () => {
             expect(float64ToUint16(uint16ToFloat64(value))).toEqual(expected);
         } while (++value < 65536);
     });
+
+    test.each([
+        [65519.99, 0x7BFF],
+        [65520, 0x7C00],
+        [70000, 0x7C00],
+        [1e6, 0x7C00],
+        [Number.MAX_VALUE, 0x7C00],
+        [1e-8, 0x0000],
+        [1e-300, 0x0000],
+        [Number.MIN_VALUE, 0x0000],
+        [1.9998, 0x4000],
+    ])('Float64 %d to Uint16 works', (value, expected) => {
+        expect(float64ToUint16(value)).toBe(expected);
+        expect(float64ToUint16(-value)).toBe(expected | 0x8000);
+    });
+
+    test('Float64 to Uint16 rounds to the nearest float16, and ties to even', () => {
+        const wrong: number[] = [];
+        // every pair of adjacent finite float16 values
+        for (let lo = 0x0000; lo < 0x7BFF; ++lo) {
+            const hi = lo + 1;
+            const tie = (uint16ToFloat64(lo) + uint16ToFloat64(hi)) / 2;
+            if (float64ToUint16(tie * (1 - Number.EPSILON)) !== lo
+                || float64ToUint16(tie) !== (lo % 2 === 0 ? lo : hi)
+                || float64ToUint16(tie * (1 + Number.EPSILON)) !== hi) {
+                wrong.push(tie);
+            }
+        }
+        expect(wrong).toEqual([]);
+    });
 });
