@@ -507,6 +507,9 @@ class RecordBatchStreamReaderImpl<T extends TypeMap = any> extends RecordBatchRe
         const { _reader: reader } = this;
         while (message = this._readNextMessageAndValidate()) {
             if (message.isSchema()) {
+                if (this.schema) {
+                    throw new Error('Unexpected Schema message in IPC stream');
+                }
                 this.reset(message.header());
             } else if (message.isRecordBatch()) {
                 this._recordBatchIndex++;
@@ -582,6 +585,9 @@ class AsyncRecordBatchStreamReaderImpl<T extends TypeMap = any> extends RecordBa
         const { _reader: reader } = this;
         while (message = await this._readNextMessageAndValidate()) {
             if (message.isSchema()) {
+                if (this.schema) {
+                    throw new Error('Unexpected Schema message in IPC stream');
+                }
                 await this.reset(message.header());
             } else if (message.isRecordBatch()) {
                 this._recordBatchIndex++;
