@@ -18,7 +18,7 @@
 import '../../jest-extensions.js';
 import { arange } from '../utils.js';
 
-import { RecordBatch, makeVector } from 'apache-arrow';
+import { Field, Int64, RecordBatch, Schema, Struct, Utf8, makeData, makeVector, vectorFromArray } from 'apache-arrow';
 
 function numsRecordBatch(i32Len: number, f32Len: number) {
     return new RecordBatch({
@@ -73,6 +73,29 @@ describe(`RecordBatch`, () => {
 
             expect(i32).toEqualVector(makeVector(i32s));
             expect(f32).toEqualVector(makeVector(f32s));
+        });
+
+        test.each([2, 1])(`preserves duplicate fields when the first column has %i rows`, (length) => {
+            const integers = vectorFromArray([0n, 1n].slice(0, length), new Int64());
+            const strings = vectorFromArray(['10', '20'], new Utf8());
+            const fields: Field[] = [
+                new Field('id', integers.type, false, new Map([['source', 'integer']])),
+                new Field('id', strings.type, false, new Map([['source', 'string']]))
+            ];
+            const schema = new Schema(fields, new Map([['source', 'batch']]));
+            const batch = new RecordBatch(schema, makeData({
+                type: new Struct(fields),
+                length: 2,
+                children: [integers.data[0], strings.data[0]]
+            }));
+
+            expect(batch.schema.fields).toEqual([
+                fields[0].clone({ nullable: length < 2 }),
+                fields[1]
+            ]);
+            expect(batch.schema.metadata).toEqual(schema.metadata);
+            expect([...batch.getChildAt(0)!]).toEqual(length === 2 ? [0n, 1n] : [0n, null]);
+            expect([...batch.getChildAt(1)!]).toEqual(['10', '20']);
         });
 
         test(`creates a new RecordBatch from Vectors with different lengths`, () => {

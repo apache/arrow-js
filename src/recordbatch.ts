@@ -338,7 +338,7 @@ function ensureSameLengthData<T extends TypeMap = any>(
     }
 
     return [
-        schema.assign(fields),
+        new Schema<T>(fields, new Map(schema.metadata), new Map(schema.dictionaries)),
         makeData({ type: new Struct<T>(fields), length: maxLength, children })
     ] as [Schema<T>, Data<Struct<T>>];
 }
