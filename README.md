@@ -120,6 +120,60 @@ const table = await tableFromIPC(fetch("/simple.arrow"));
 console.table([...table]);
 ```
 
+### Read columns and rows without converting the whole table
+
+`tableFromIPC` returns a table for an IPC buffer. The example below creates
+a small buffer in memory so you can run it without a file.
+
+```js
+import { tableFromArrays, tableFromIPC, tableToIPC } from 'apache-arrow';
+
+const bytes = tableToIPC(tableFromArrays({
+    id: [9007199254740993n, 2n, 3n],
+    station: ['North', 'South', 'North'],
+    rain: [0, null, 12],
+    location: [{ lat: 51 }, { lat: 48 }, { lat: 51 }]
+}));
+const table = tableFromIPC(bytes);
+
+// Read one column. Iteration preserves the difference between zero and null.
+const rain = table.getChild('rain');
+console.log([...rain]); // [0, null, 12]
+
+// Read one row. The proxy looks up each field when you access it.
+const row = table.get(2);
+console.log(row.station, row.location.lat); // North 51
+```
+
+For a calculation on one column, iterate the vector or call `get(i)`.
+A numeric vector's `toArray()` can return a typed array without the validity
+bitmap, so use `get(i)` or `isValid(i)` when nulls matter. Dictionary columns
+return the decoded value, as in `row.station` above. A struct supports field
+access, a list yields a vector, and you can iterate a map as `[key, value]`
+pairs.
+
+To pass ordinary objects to another library, select just the fields you need.
+Continuing the example, convert the 64-bit IDs to strings before serializing.
+JSON cannot encode a JavaScript `bigint` directly, and converting the first
+ID to a `number` would lose precision.
+
+```js
+const records = Array.from(table, ({ id, station, rain, location }) => ({
+    id: id.toString(),
+    station,
+    rain,
+    lat: location.lat
+}));
+console.log(JSON.stringify(records[0]));
+// {"id":"9007199254740993","station":"North","rain":0,"lat":51}
+```
+
+For all fields, `row.toJSON()` creates a shallow object. Nested values and
+`bigint` fields may still need conversion. For a non-null Decimal128 value,
+`value.toString()` gives the unscaled integer. If a floating-point
+approximation is acceptable, divide `Number(value.toString())` by
+`10 ** column.type.scale`. For example, 1234 at scale 2 represents 12.34.
+
 ### Vectors look like JS Arrays
 
 You can create vector from JavaScript typed arrays with `makeVector` and from JavaScript arrays with `vectorFromArray`. `makeVector` is a lot faster and does not require a copy.
