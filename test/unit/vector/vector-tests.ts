@@ -34,6 +34,28 @@ describe(`makeVectorFromArray`, () => {
 });
 
 describe(`basic vector methods`, () => {
+    test('subarray shares storage across chunk boundaries', () => {
+        const left = makeVector(new Int32Array([1, 2, 3]));
+        const right = makeVector(new Int32Array([4, 5, 6]));
+        const view = left.concat(right).subarray(1, -1);
+        expect([...view]).toEqual([2, 3, 4, 5]);
+
+        left.set(1, 20);
+        expect(view.get(0)).toBe(20);
+        view.set(2, 40);
+        expect(right.get(0)).toBe(40);
+    });
+
+    test('subarray uses typed array bounds and preserves nulls', () => {
+        const vector = vectorFromArray([1, null, 3, 4], new Int32());
+        expect([...vector.subarray()]).toEqual([1, null, 3, 4]);
+        expect([...vector.subarray(-3)]).toEqual([null, 3, 4]);
+        expect([...vector.subarray(-10, 2)]).toEqual([1, null]);
+        expect([...vector.subarray(3, 1)]).toEqual([]);
+        expect([...vector.subarray(4)]).toEqual([]);
+        expect([...vector.subarray(1.5, 3.5)]).toEqual([null, 3]);
+    });
+
     test(`not nullable`, () => {
         const vector = makeVector([makeData({ data: new Int32Array([1, 2, 3]), nullCount: -1, type: new Int32() })]);
         expect(vector.nullable).toBe(false);
