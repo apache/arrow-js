@@ -33,6 +33,10 @@ export type ReadableSource<T> = Readable<T> | PromiseLike<T> | AsyncIterable<T> 
 
 /** @ignore */
 export class AsyncByteQueue<T extends ArrayBufferViewInput = Uint8Array> extends AsyncQueue<Uint8Array, T> {
+    /** Discard buffered chunks without changing pending reads or the queue's closed state. */
+    public clear(): void {
+        this._values.length = 0;
+    }
     public write(value: ArrayBufferViewInput | Uint8Array) {
         if ((value = toUint8Array(value)).byteLength > 0) {
             return super.write(value as T);
