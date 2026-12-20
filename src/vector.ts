@@ -241,6 +241,20 @@ export class Vector<T extends DataType = any> {
         ));
     }
 
+    /**
+     * Return a zero-copy view with the same bounds as TypedArray.subarray.
+     * Negative indices count from the end. The end index is exclusive.
+     */
+    public subarray(begin = 0, end = this.length): Vector<T> {
+        const { length } = this;
+        const clamp = (index: number) => {
+            index = Math.trunc(index) || 0;
+            return index < 0 ? Math.max(length + index, 0) : Math.min(index, length);
+        };
+        const start = clamp(begin);
+        return this.slice(start, Math.max(start, clamp(end)));
+    }
+
     public toJSON() { return [...this]; }
 
     /**
