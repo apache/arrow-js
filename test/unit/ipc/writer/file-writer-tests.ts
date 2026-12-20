@@ -44,6 +44,19 @@ import {
 } from './compression-codecs.js';
 
 describe('RecordBatchFileWriter', () => {
+    it('writes the end-of-stream marker immediately before the file footer', () => {
+        const input = tableFromArrays({ id: new Int32Array([1, 2, 3]) });
+        const file = RecordBatchFileWriter.writeAll(input).toUint8Array(true);
+        const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+        // The file ends with the footer, its little-endian length and the six-byte ARROW1 magic.
+        const lengthOffset = file.byteLength - 4 - 6;
+        const footerOffset = lengthOffset - view.getInt32(lengthOffset, true);
+
+        // A continuation token followed by a zero-length message terminates the stream.
+        expect(view.getInt32(footerOffset - 8, true)).toBe(-1);
+        expect(view.getInt32(footerOffset - 4, true)).toBe(0);
+    });
+
     for (const table of generateRandomTables([10, 20, 30])) {
         testFileWriter(table, `[${table.schema.fields.join(', ')}]`);
     }
