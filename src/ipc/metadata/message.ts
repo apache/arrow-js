@@ -18,6 +18,7 @@
 import * as flatbuffers from 'flatbuffers';
 
 import { Schema as _Schema } from '../../fb/schema.js';
+import type { Footer as _Footer } from '../../fb/footer.js';
 import { Int as _Int } from '../../fb/int.js';
 import { RecordBatch as _RecordBatch } from '../../fb/record-batch.js';
 import { DictionaryBatch as _DictionaryBatch } from '../../fb/dictionary-batch.js';
@@ -477,7 +478,7 @@ function decodeField(f: _Field, dictionaries?: Map<number, DataType>) {
 }
 
 /** @ignore */
-function decodeCustomMetadata(parent?: _Schema | _Field | null) {
+export function decodeCustomMetadata(parent?: _Schema | _Field | _Footer | null) {
     const data = new Map<string, string>();
     if (parent) {
         for (let entry, key, i = -1, n = Math.trunc(parent.customMetadataLength()); ++i < n;) {
