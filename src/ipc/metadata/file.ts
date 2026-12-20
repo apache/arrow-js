@@ -17,6 +17,8 @@
 
 import { Block as _Block } from '../../fb/block.js';
 import { Footer as _Footer } from '../../fb/footer.js';
+import { KeyValue as _KeyValue } from '../../fb/key-value.js';
+import { decodeCustomMetadata } from './message.js';
 
 import * as flatbuffers from 'flatbuffers';
 
@@ -59,7 +61,13 @@ class Footer_ {
 
         const dictionaryBatchesOffset = b.endVector();
 
+        const metadataOffset = footer.metadata.size === 0 ? 0 :
+            _Footer.createCustomMetadataVector(b, [...footer.metadata].map(([key, value]) =>
+                _KeyValue.createKeyValue(b, b.createString(key), b.createString(value))
+            ));
+
         _Footer.startFooter(b);
+        if (metadataOffset) { _Footer.addCustomMetadata(b, metadataOffset); }
         _Footer.addSchema(b, schemaOffset);
         _Footer.addVersion(b, MetadataVersion.V5);
         _Footer.addRecordBatches(b, recordBatchesOffset);
@@ -76,7 +84,8 @@ class Footer_ {
 
     constructor(public schema: Schema,
         public version: MetadataVersion = MetadataVersion.V5,
-        recordBatches?: FileBlock[], dictionaryBatches?: FileBlock[]) {
+        recordBatches?: FileBlock[], dictionaryBatches?: FileBlock[],
+        public readonly metadata: Map<string, string> = new Map()) {
         recordBatches && (this._recordBatches = recordBatches);
         dictionaryBatches && (this._dictionaryBatches = dictionaryBatches);
     }
@@ -115,7 +124,7 @@ class OffHeapFooter extends Footer_ {
     public get numDictionaries() { return this._footer.dictionariesLength(); }
 
     constructor(schema: Schema, protected _footer: _Footer) {
-        super(schema, _footer.version());
+        super(schema, _footer.version(), undefined, undefined, decodeCustomMetadata(_footer));
     }
 
     public getRecordBatch(index: number) {
