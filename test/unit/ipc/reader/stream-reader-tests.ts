@@ -22,7 +22,10 @@ import {
     validateRecordBatchReader
 } from '../validate.js';
 
-import { RecordBatchReader } from 'apache-arrow';
+import {
+    Dictionary, Int32, Message, MessageHeader, RecordBatchReader,
+    Table, tableFromIPC, tableToIPC, Utf8, vectorFromArray
+} from 'apache-arrow';
 
 for (const table of generateRandomTables([10, 20, 30])) {
 
@@ -59,3 +62,42 @@ for (const table of generateRandomTables([10, 20, 30])) {
         });
     });
 }
+
+describe(`RecordBatchStreamReader without a DictionaryBatch`, () => {
+
+    const type = new Dictionary(new Utf8(), new Int32(), 0);
+
+    /** Splits an IPC stream into its messages, leaving out the end-of-stream marker */
+    const splitMessages = (stream: Uint8Array) => {
+        const messages: { headerType: MessageHeader; bytes: Uint8Array }[] = [];
+        const view = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
+        for (let start = 0, end = 0; view.getInt32(start + 4, true) > 0; start = end) {
+            const metadataEnd = start + 8 + view.getInt32(start + 4, true);
+            const message = Message.decode(stream.subarray(start + 8, metadataEnd));
+            end = metadataEnd + message.bodyLength;
+            messages.push({ headerType: message.headerType, bytes: stream.subarray(start, end) });
+        }
+        return messages;
+    };
+
+    const toMessages = (values: (string | null)[]) => {
+        const table = new Table({ d: vectorFromArray(values, type) });
+        return splitMessages(tableToIPC(table, 'stream'));
+    };
+
+    const concat = (messages: { bytes: Uint8Array }[]) =>
+        new Uint8Array(messages.flatMap(({ bytes }) => [...bytes]));
+
+    test(`should throw if a RecordBatch refers to a dictionary that was never sent`, () => {
+        const messages = toMessages(['a', null, 'b']);
+        const stream = concat(messages.filter((m) => m.headerType !== MessageHeader.DictionaryBatch));
+        expect(() => tableFromIPC(stream)).toThrow('No DictionaryBatch was received for dictionary id 0');
+    });
+
+    test(`should read an all-null column whose dictionary arrives after the first RecordBatch`, () => {
+        const [schema, , nullBatch] = toMessages([null, null]);
+        const [, dictionary, valueBatch] = toMessages(['a', 'b']);
+        const table = tableFromIPC(concat([schema, nullBatch, dictionary, valueBatch]));
+        expect([...table.getChild('d')!]).toEqual([null, null, 'a', 'b']);
+    });
+});

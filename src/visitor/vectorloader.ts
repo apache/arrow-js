@@ -149,7 +149,7 @@ export class VectorLoader extends Visitor {
         return makeData({ type, length, nullCount, typeIds: this.readTypeIds(type), children: this.visitMany(type.children) });
     }
     public visitDictionary<T extends type.Dictionary>(type: T, { length, nullCount } = this.nextFieldNode()) {
-        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readData(type.indices), dictionary: this.readDictionary(type) });
+        return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readData(type.indices), dictionary: this.readDictionary(type, nullCount < length) });
     }
     public visitInterval<T extends type.Interval>(type: T, { length, nullCount } = this.nextFieldNode()) {
         return makeData({ type, length, nullCount, nullBitmap: this.readNullBitmap(type, nullCount), data: this.readData(type) });
@@ -180,8 +180,13 @@ export class VectorLoader extends Visitor {
     protected nextVariadicBufferCount() {
         return this.variadicBufferCounts[++this.variadicBufferIndex] ?? 0;
     }
-    protected readDictionary<T extends type.Dictionary>(type: T): Vector<T['dictionary']> {
-        return this.dictionaries.get(type.id)!;
+    protected readDictionary<T extends type.Dictionary>(type: T, hasValues: boolean): Vector<T['dictionary']> {
+        const dictionary = this.dictionaries.get(type.id);
+        // The dictionary of a column which is entirely null may arrive after its first record batch
+        if (!dictionary && hasValues) {
+            throw new Error(`No DictionaryBatch was received for dictionary id ${type.id}`);
+        }
+        return dictionary!;
     }
 }
 
