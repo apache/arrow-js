@@ -15,7 +15,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-const decoder = new TextDecoder('utf-8');
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 /** @ignore */
 export const decodeUtf8 = decoder.decode.bind(decoder);
 
