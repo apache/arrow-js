@@ -16,10 +16,15 @@
 // under the License.
 
 import {
-    Bool, DateDay, DateMillisecond, Dictionary, Float64, Int32, List, makeVector, Struct, Utf8, LargeUtf8, Utf8View, BinaryView, util, Vector, vectorFromArray, makeData, FixedSizeList, Field,
+    Bool, DateDay, DateMillisecond, Dictionary, Float64, Int32, Int64, Uint64, List, makeVector, Struct, Utf8, LargeUtf8, Utf8View, BinaryView, util, Vector, vectorFromArray, makeData, FixedSizeList, Field,
 } from 'apache-arrow';
 
 describe(`makeVectorFromArray`, () => {
+    test(`accepts integer numbers for 64-bit vectors`, () => {
+        expect(vectorFromArray([-1, null, 2], new Int64()).toJSON()).toEqual([-1n, null, 2n]);
+        expect(vectorFromArray([1, 2], new Uint64()).toJSON()).toEqual([1n, 2n]);
+    });
+
     describe(`works with null values`, () => {
         const values = [1, 2, 3, 4, null, 5];
         const vector = vectorFromArray(values);
