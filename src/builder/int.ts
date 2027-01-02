@@ -21,7 +21,7 @@ import { Int, Int8, Int16, Int32, Int64, Uint8, Uint16, Uint32, Uint64 } from '.
 /** @ignore */
 export class IntBuilder<T extends Int = Int, TNull = any> extends FixedWidthBuilder<T, TNull> {
     public setValue(index: number, value: T['TValue']) {
-        this._values.set(index, value);
+        this._values.set(index, this.type.bitWidth === 64 && typeof value === 'number' ? BigInt(value) : value);
     }
 }
 
